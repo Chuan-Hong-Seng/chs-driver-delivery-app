@@ -1,6 +1,9 @@
 import { getCurrentUser } from "@/lib/auth";
 import { getDriverData } from "@/lib/invoices";
 
+// The first refresh of the day downloads each invoice from Inistate (~5 s each), so allow time.
+export const maxDuration = 300;
+
 // The driver's invoices for today and tomorrow. Called when the driver taps Refresh;
 // the phone keeps the answer so the list still opens without signal.
 export async function GET() {

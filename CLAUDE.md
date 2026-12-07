@@ -9,7 +9,7 @@ Delivery app for Chuan Hong Seng (CHS) drivers: each driver logs in, sees today'
 - **Stage 1 (done):** logins (one per driver + admin), forced password change, admin password reset, driver delivery list (today / tomorrow) and invoice detail with credit notes. Installable (web app manifest).
 - **Next stages:** returns with photos, credit-note ticking, payments (cash / PayNow QR / transfer / cheque / owe + signature), offline outbox + sync, WhatsApp / email documents, GPS activity log, end-of-day cash count, admin reports, warehouse returns list.
 - `prototype/` is the earlier static version (vanilla JS + Supabase). It is the **feature spec** for the next stages: port behaviour from `prototype/js/app.js` and `prototype/js/store.js`; `prototype/supabase/setup.sql` shows the data each feature stores. Do not deploy it.
-- Invoices are **sample data** (`src/lib/sample-data.ts`, real invoices with dates moved to today/tomorrow) until the Inistate API key arrives; only `src/lib/invoices.ts` should change then. Nothing is ever written back to Inistate / AutoCount.
+- Invoices come **live from Inistate** (`src/lib/inistate.ts`) when `INISTATE_API_KEY` is set, otherwise from sample data (`src/lib/sample-data.ts`). Inistate list calls need a listingId (`iv-open`, `nb-unapplied`), full entries come from the "view" form one request at a time (~5 s each, parallel calls fail), so full entries are cached in Neon `inistate_entries` by `audit.updatedDate`. `npm run inistate:check` tests the connection. Nothing is ever written back to Inistate / AutoCount.
 
 ## Stack
 
