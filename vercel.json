@@ -1,0 +1,14 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "crons": [
+    { "path": "/api/cron/preload?h=05", "schedule": "0 21 * * *" },
+    { "path": "/api/cron/preload?h=07", "schedule": "0 23 * * *" },
+    { "path": "/api/cron/preload?h=09", "schedule": "0 1 * * *" },
+    { "path": "/api/cron/preload?h=11", "schedule": "0 3 * * *" },
+    { "path": "/api/cron/preload?h=13", "schedule": "0 5 * * *" },
+    { "path": "/api/cron/preload?h=15", "schedule": "0 7 * * *" },
+    { "path": "/api/cron/preload?h=17", "schedule": "0 9 * * *" },
+    { "path": "/api/cron/preload?h=19", "schedule": "0 11 * * *" },
+    { "path": "/api/cron/preload?h=21", "schedule": "0 13 * * *" }
+  ]
+}

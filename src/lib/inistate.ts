@@ -32,7 +32,32 @@ type Summary = {
 };
 type FilterItem = Row;
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Retries a 5xx a few times: Inistate fails when two requests with the same key overlap
+ * (e.g. the preload job and a driver's refresh). */
 async function post<T>(path: string, body: Row): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await postOnce<T>(path, body);
+    } catch (err) {
+      const retry = err instanceof InistateError && err.status >= 500 && attempt < 3;
+      if (!retry) throw err;
+      await sleep(1500 * (attempt + 1));
+    }
+  }
+}
+
+class InistateError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function postOnce<T>(path: string, body: Row): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
     method: "POST",
     headers: {
@@ -47,7 +72,7 @@ async function post<T>(path: string, body: Row): Promise<T> {
   });
   if (!res.ok) {
     const msg = await res.text().catch(() => "");
-    throw new Error(`Inistate ${res.status} on ${path}: ${msg.slice(0, 200)}`);
+    throw new InistateError(res.status, `Inistate ${res.status} on ${path}: ${msg.slice(0, 200)}`);
   }
   const json = (await res.json()) as { data?: T } & T;
   return (json.data ?? json) as T;
@@ -79,32 +104,34 @@ async function viewEntry(moduleId: string, entryId: string): Promise<Row> {
   return d.classificationForm?.default ?? {};
 }
 
-/** Full entries for the summaries: from the Neon copy when unchanged, otherwise downloaded (one at a time). */
-async function loadEntries(moduleId: string, list: Summary[]): Promise<Row[]> {
-  if (list.length === 0) return [];
-  const pool = getPool();
-  const ids = list.map((s) => String(s.id));
-  const { rows: saved } = await pool.query<{ entry_id: string; updated_at: string; data: Row }>(
+const stampOf = (s: Summary) => str(s.audit?.updatedDate) || str(s.date);
+
+async function savedEntries(moduleId: string, ids: string[]) {
+  const { rows: saved } = await getPool().query<{ entry_id: string; updated_at: string; data: Row }>(
     "select entry_id, updated_at, data from inistate_entries where module_id = $1 and entry_id = any($2)",
     [moduleId, ids],
   );
-  const byId = new Map(saved.map((r) => [r.entry_id, r]));
+  return new Map(saved.map((r) => [r.entry_id, r]));
+}
+
+async function download(moduleId: string, s: Summary): Promise<Row> {
+  const data = await viewEntry(moduleId, String(s.id));
+  await getPool().query(
+    `insert into inistate_entries (module_id, entry_id, updated_at, data) values ($1, $2, $3, $4)
+     on conflict (module_id, entry_id) do update set updated_at = excluded.updated_at, data = excluded.data, fetched_at = now()`,
+    [moduleId, String(s.id), stampOf(s), JSON.stringify(data)],
+  );
+  return data;
+}
+
+/** Full entries for the summaries: from the Neon copy when unchanged, otherwise downloaded (one at a time). */
+async function loadEntries(moduleId: string, list: Summary[]): Promise<Row[]> {
+  if (list.length === 0) return [];
+  const byId = await savedEntries(moduleId, list.map((s) => String(s.id)));
   const out: Row[] = [];
   for (const s of list) {
-    const id = String(s.id);
-    const stamp = str(s.audit?.updatedDate) || str(s.date);
-    const hit = byId.get(id);
-    if (hit && hit.updated_at === stamp) {
-      out.push(hit.data);
-      continue;
-    }
-    const data = await viewEntry(moduleId, id);
-    await pool.query(
-      `insert into inistate_entries (module_id, entry_id, updated_at, data) values ($1, $2, $3, $4)
-       on conflict (module_id, entry_id) do update set updated_at = excluded.updated_at, data = excluded.data, fetched_at = now()`,
-      [moduleId, id, stamp, JSON.stringify(data)],
-    );
-    out.push(data);
+    const hit = byId.get(String(s.id));
+    out.push(hit && hit.updated_at === stampOf(s) ? hit.data : await download(moduleId, s));
   }
   return out;
 }
@@ -162,18 +189,48 @@ export function mapCreditNote(s: Summary, f: Row): CreditNote {
   };
 }
 
+function dateRange(days: string[]): FilterItem {
+  const sorted = [...days].sort();
+  return {
+    field: "Document Date",
+    operator: "between",
+    payload: { startDate: `${sorted[0]}T00:00:00+08:00`, endDate: `${sorted[sorted.length - 1]}T23:59:59+08:00` },
+  };
+}
+
+export type PreloadResult = { total: number; upToDate: number; downloaded: number; remaining: number; ms: number };
+
+/**
+ * Downloads the drivers' (Ship Via "D …") posted invoices for the given days that are not in
+ * the Neon copy yet or changed since, until the time budget runs out. The next run continues.
+ */
+export async function preloadInvoices(days: string[], budgetMs: number): Promise<PreloadResult> {
+  const t0 = Date.now();
+  const found = await listAll(INVOICES, [{ field: "Ship Via", operator: "startsWith", payload: "D " }, dateRange(days)]);
+  const posted = found.filter((s) => !s.state?.name || s.state.name === "Posted");
+  const byId = await savedEntries(INVOICES.moduleId, posted.map((s) => String(s.id)));
+  const todo = posted.filter((s) => byId.get(String(s.id))?.updated_at !== stampOf(s));
+  let downloaded = 0;
+  for (const s of todo) {
+    if (Date.now() - t0 > budgetMs) break;
+    await download(INVOICES.moduleId, s);
+    downloaded++;
+  }
+  // Old copies are no longer needed: drivers only see today and tomorrow.
+  await getPool().query("delete from inistate_entries where fetched_at < now() - interval '30 days'");
+  return {
+    total: posted.length,
+    upToDate: posted.length - todo.length,
+    downloaded,
+    remaining: todo.length - downloaded,
+    ms: Date.now() - t0,
+  };
+}
+
 /** Posted invoices for one Ship Via on the given days (YYYY-MM-DD, Singapore). */
 export async function fetchInvoices(shipVia: string, days: string[]): Promise<Invoice[]> {
   if (!shipVia) return [];
-  const sorted = [...days].sort();
-  const found = await listAll(INVOICES, [
-    { field: "Ship Via", operator: "is", payload: shipVia },
-    {
-      field: "Document Date",
-      operator: "between",
-      payload: { startDate: `${sorted[0]}T00:00:00+08:00`, endDate: `${sorted[sorted.length - 1]}T23:59:59+08:00` },
-    },
-  ]);
+  const found = await listAll(INVOICES, [{ field: "Ship Via", operator: "is", payload: shipVia }, dateRange(days)]);
   const posted = found.filter((s) => !s.state?.name || s.state.name === "Posted");
   const data = await loadEntries(INVOICES.moduleId, posted);
   const full = posted.map((s, i) => mapInvoice(s, data[i]));
