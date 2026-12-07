@@ -2,13 +2,31 @@
 
 # CHS Driver Delivery App
 
-Delivery app for Chuan Hong Seng (CHS) drivers. Early stage: the project is set up and connected to its database, but no features or tables exist yet.
+Delivery app for Chuan Hong Seng (CHS) drivers: each driver logs in, sees today's and tomorrow's invoices (Ship Via "D <name>"), and records returns, credit notes, payments and the end-of-day cash count. Admin manages logins and reviews reports. Chinese first, English second.
+
+## Status
+
+- **Stage 1 (done):** logins (one per driver + admin), forced password change, admin password reset, driver delivery list (today / tomorrow) and invoice detail with credit notes. Installable (web app manifest).
+- **Next stages:** returns with photos, credit-note ticking, payments (cash / PayNow QR / transfer / cheque / owe + signature), offline outbox + sync, WhatsApp / email documents, GPS activity log, end-of-day cash count, admin reports, warehouse returns list.
+- `prototype/` is the earlier static version (vanilla JS + Supabase). It is the **feature spec** for the next stages: port behaviour from `prototype/js/app.js` and `prototype/js/store.js`; `prototype/supabase/setup.sql` shows the data each feature stores. Do not deploy it.
+- Invoices are **sample data** (`src/lib/sample-data.ts`, real invoices with dates moved to today/tomorrow) until the Inistate API key arrives; only `src/lib/invoices.ts` should change then. Nothing is ever written back to Inistate / AutoCount.
 
 ## Stack
 
 - Next.js 16 (App Router, `src/` folder, `@/*` import alias), React 19, TypeScript
-- Tailwind CSS v4 (theme tokens live in `src/app/globals.css` under `@theme`)
+- `cacheComponents` is on: anything reading cookies or the database must sit behind `<Suspense>`
+- Tailwind CSS v4 (theme tokens and shared classes like `.card`, `.btn` live in `src/app/globals.css`)
 - Neon Postgres through `pg`; use `getPool()` from `src/lib/db.ts` (server-only)
+
+## Layout
+
+- `src/lib/auth.ts`: sessions (httpOnly cookie, SHA-256 of the token in `sessions`), `getCurrentUser`, `requireUser`
+- `src/lib/password.ts` + `scripts/lib/password.mjs`: scrypt hashing (keep the two identical)
+- `src/app/actions.ts`: Server Actions (login, logout, change / reset password)
+- `src/app/api/driver/invoices/route.ts`: the driver's invoices; the phone keeps the last copy (`src/lib/driver-cache.ts`) so screens open without signal
+- `src/lib/i18n.ts` + `src/components/lang.tsx`: `[中文, English]` texts, `useLang()`
+- `src/lib/dates.ts`: days are Singapore time (`sgDay`)
+- `db/migrations/*.sql`: schema, applied in order by `scripts/migrate.mjs`
 
 ## Commands
 
@@ -16,16 +34,20 @@ Delivery app for Chuan Hong Seng (CHS) drivers. Early stage: the project is set 
 - `npm run build`: production build (run before committing)
 - `npm run lint`: ESLint
 - `npx tsc --noEmit`: typecheck
+- `npm run db:migrate`: apply new files in `db/migrations/`
+- `npm run db:seed`: create missing logins; temporary passwords go to `temp-passwords-*.txt` (git-ignored, never print or commit)
 
 ## Environment
 
 - Secrets live in `.env.local` (git-ignored). `.env.example` lists the keys.
 - `DATABASE_URL` is the pooled connection for the app; `DATABASE_URL_UNPOOLED` is the direct one for migrations and scripts.
 - Node scripts do not load `.env.local` on their own: run them with `node --env-file=.env.local script.mjs`.
+- On this Windows machine Node is at `C:\Program Files\nodejs` and may be missing from the shell PATH.
 
 ## Rules
 
-- Never commit `.env.local` or print secret values.
+- Never commit `.env.local` or `temp-passwords-*.txt`, or print secret values or passwords.
 - Mobile first: drivers use this app on their phones.
 - Keep database access on the server (Server Components, Server Actions, route handlers).
+- Every user-facing text goes through `i18n.ts` in both Chinese and English.
 - Read the Next.js docs in `node_modules/next/dist/docs/` before using an API you are unsure of: this version differs from older ones.

@@ -26,7 +26,16 @@ Delivery app for CHS drivers. Built with Next.js 16, TypeScript, Tailwind CSS an
 
    Open `.env.local` and replace the two example values with the real connection strings from the Neon dashboard (project → **Connect**). Never commit this file.
 
-3. Start the app:
+3. Set up the database (first time only, or after pulling new migrations):
+
+   ```bash
+   npm run db:migrate
+   npm run db:seed
+   ```
+
+   `db:seed` creates the admin login and one login per driver. Their temporary passwords are saved to a `temp-passwords-*.txt` file in the project folder (never committed). Give each driver only their own password; everyone must change it at first login. Admin can reset a forgotten password from the admin page.
+
+4. Start the app:
 
    ```bash
    npm run dev
@@ -42,6 +51,8 @@ Delivery app for CHS drivers. Built with Next.js 16, TypeScript, Tailwind CSS an
 | `npm run build` | Production build |
 | `npm run start` | Run the production build |
 | `npm run lint` | Check code with ESLint |
+| `npm run db:migrate` | Apply new database migrations |
+| `npm run db:seed` | Create missing logins (temporary passwords to a git-ignored file) |
 
 ## Working with Claude Code
 

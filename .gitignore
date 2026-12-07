@@ -40,3 +40,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# prototype build artifact
+*.zip
+
+# temporary passwords written by scripts/seed-users.mjs (never commit)
+temp-passwords*.txt
