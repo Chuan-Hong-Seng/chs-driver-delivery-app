@@ -1,5 +1,6 @@
 // The driver's last downloaded invoices, kept on the phone so the list opens without signal.
 // Browser-only module (uses localStorage).
+import { mergeServer } from "@/lib/outbox";
 import type { DriverData } from "@/lib/types";
 
 const KEY = "chs.driver";
@@ -49,6 +50,8 @@ export async function refreshDriverData(): Promise<RefreshResult> {
   }
   if (r.status === 403) return "mustChange";
   if (!r.ok) return "error";
-  writeDriverData((await r.json()) as DriverData);
+  const d = (await r.json()) as DriverData;
+  writeDriverData(d);
+  mergeServer(d);
   return "ok";
 }

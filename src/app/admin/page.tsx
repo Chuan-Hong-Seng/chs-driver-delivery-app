@@ -1,41 +1,41 @@
 import { Suspense } from "react";
 import { TopBar } from "@/components/top-bar";
+import { dashboard, isDate } from "@/lib/admin-data";
 import { requireUser } from "@/lib/auth";
-import { getPool } from "@/lib/db";
-import { AdminUsers, type AdminUserRow } from "./admin-users";
+import { sgDay } from "@/lib/dates";
+import { DashboardView } from "./dashboard-ui";
 
 export const metadata = { title: "CHS Driver – Admin" };
+export const maxDuration = 300;
 
-export default function AdminPage() {
+type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+export default function AdminPage({ searchParams }: Props) {
   return (
-    <Suspense fallback={<main className="mx-auto w-full max-w-3xl p-3"><div className="card h-96 animate-pulse" /></main>}>
-      <Content />
-    </Suspense>
+    <>
+      <TopBar titleKey="adminTitle" showLogout />
+      <Suspense fallback={<Loading />}>
+        <Content searchParams={searchParams} />
+      </Suspense>
+    </>
   );
 }
 
-async function Content() {
-  const me = await requireUser("admin");
-  const { rows } = await getPool().query(
-    `select u.username, u.role, u.code, u.phone, u.must_change,
-            (select max(s.created_at) from sessions s where s.username = u.username) as last_login
-       from app_users u where u.active
-      order by u.role desc, u.code nulls last, u.username`,
-  );
-  const users: AdminUserRow[] = rows.map((r) => ({
-    username: r.username,
-    role: r.role,
-    code: r.code,
-    phone: r.phone,
-    mustChange: r.must_change,
-    lastLogin: r.last_login ? new Date(r.last_login).toISOString() : null,
-  }));
+function Loading() {
   return (
-    <>
-      <TopBar showLogout />
-      <main className="mx-auto w-full max-w-3xl p-3 pb-10">
-        <AdminUsers users={users} me={me.username} />
-      </main>
-    </>
+    <main className="mx-auto grid w-full max-w-5xl gap-3 p-3 sm:grid-cols-2">
+      {[0, 1, 2, 3].map((i) => (
+        <div key={i} className="card h-48 animate-pulse" />
+      ))}
+    </main>
   );
+}
+
+async function Content({ searchParams }: Props) {
+  await requireUser("admin");
+  const sp = await searchParams;
+  const q = typeof sp.date === "string" ? sp.date : undefined;
+  const date = isDate(q) ? q : sgDay(0);
+  const { cards, float } = await dashboard(date);
+  return <DashboardView date={date} cards={cards} float={float} />;
 }

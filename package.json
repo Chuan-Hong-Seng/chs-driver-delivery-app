@@ -12,6 +12,7 @@
     "inistate:check": "node --env-file=.env.local scripts/inistate-check.mjs"
   },
   "dependencies": {
+    "@react-pdf/renderer": "^4.9.2",
     "next": "16.5.0",
     "pg": "^8.23.1",
     "react": "19.3.1",

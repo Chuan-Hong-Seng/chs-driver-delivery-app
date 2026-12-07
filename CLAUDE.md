@@ -7,7 +7,8 @@ Delivery app for Chuan Hong Seng (CHS) drivers: each driver logs in, sees today'
 ## Status
 
 - **Stage 1 (done):** logins (one per driver + admin), forced password change, admin password reset, driver delivery list (today / tomorrow) and invoice detail with credit notes. Installable (web app manifest).
-- **Next stages:** returns with photos, credit-note ticking, payments (cash / PayNow QR / transfer / cheque / owe + signature), offline outbox + sync, WhatsApp / email documents, GPS activity log, end-of-day cash count, admin reports, warehouse returns list.
+- **Stage 2 (done):** returns with photos, credit-note ticking, payments (cash / PayNow QR / transfer / cheque / owe + signature), offline outbox + sync (`src/lib/outbox.ts` → `/api/driver/sync`), GPS activity log, end-of-day cash count (`/eod`, locks the day and saves a report snapshot), admin dashboard per date, day report per driver, admin amendments (logged in `amendments`, old + new value, note required), warehouse returns list, activity log, and the daily report PDF (`/api/report/<driver>/<date>/pdf`, `src/lib/report-pdf.tsx`, Noto Sans SC fonts in `src/fonts/`).
+- **Next stages:** WhatsApp / email documents (delivery notice, receipt).
 - `prototype/` is the earlier static version (vanilla JS + Supabase). It is the **feature spec** for the next stages: port behaviour from `prototype/js/app.js` and `prototype/js/store.js`; `prototype/supabase/setup.sql` shows the data each feature stores. Do not deploy it.
 - Invoices come **live from Inistate** (`src/lib/inistate.ts`) when `INISTATE_API_KEY` is set, otherwise from sample data (`src/lib/sample-data.ts`). Inistate list calls need a listingId (`iv-open`, `nb-unapplied`), full entries come from the "view" form one request at a time (~5 s each, parallel calls fail), so full entries are cached in Neon `inistate_entries` by `audit.updatedDate`. `npm run inistate:check` tests the connection. `/api/cron/preload` (Vercel Cron in `vercel.json`, every 2 h 05:00-21:00 SGT, once-a-day entries so the Hobby plan accepts them) downloads drivers' invoices ahead of time, 4 min per run, guarded by `CRON_SECRET` and the `job_locks` table. Nothing is ever written back to Inistate / AutoCount.
 
@@ -22,6 +23,8 @@ Delivery app for Chuan Hong Seng (CHS) drivers: each driver logs in, sees today'
 
 - `src/lib/auth.ts`: sessions (httpOnly cookie, SHA-256 of the token in `sessions`), `getCurrentUser`, `requireUser`
 - `src/lib/password.ts` + `scripts/lib/password.mjs`: scrypt hashing (keep the two identical)
+- `src/lib/stop.ts`: what a driver records per delivery and at closing, and the money logic (`calc`, `summarizeDay`, `cashCheck`), shared by phone and server
+- `src/lib/work.ts`: saved stops / closings, day reports and sync (server); `src/lib/admin-data.ts` + `src/app/admin/actions.ts`: admin queries and amendments (each in one transaction)
 - `src/app/actions.ts`: Server Actions (login, logout, change / reset password)
 - `src/app/api/driver/invoices/route.ts`: the driver's invoices; the phone keeps the last copy (`src/lib/driver-cache.ts`) so screens open without signal
 - `src/lib/i18n.ts` + `src/components/lang.tsx`: `[中文, English]` texts, `useLang()`

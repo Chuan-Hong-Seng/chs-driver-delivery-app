@@ -1,4 +1,5 @@
 // Shapes shared by server and browser.
+import type { DayReport, EodInput, StopData } from "@/lib/stop";
 
 export type InvoiceLine = {
   id: string;
@@ -46,6 +47,9 @@ export type Me = {
   phone: string | null;
 };
 
+/** A closed day as the phone sees it. */
+export type ServerEod = { locked: boolean; input: EodInput; float: number; submittedAt: string; report?: DayReport };
+
 /** What GET /api/driver/invoices returns; the phone keeps the last copy for offline use. */
 export type DriverData = {
   me: Me;
@@ -53,4 +57,7 @@ export type DriverData = {
   invoices: Invoice[];
   creditNotes: CreditNote[];
   fetchedAt: string;
+  float: number; // cash float set by admin
+  stops: Record<string, StopData>; // saved on the server, by invoice number
+  eods: Record<string, ServerEod>; // closings, by date
 };

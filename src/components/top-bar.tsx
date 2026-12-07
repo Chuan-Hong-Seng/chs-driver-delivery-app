@@ -4,8 +4,21 @@ import Link from "next/link";
 import { logout } from "@/app/actions";
 import { useLang } from "@/components/lang";
 import { writeDriverData } from "@/lib/driver-cache";
+import { readWork } from "@/lib/outbox";
 
-export function TopBar({ title, back, showLogout = false }: { title?: string; back?: string; showLogout?: boolean }) {
+export function TopBar({
+  title,
+  titleKey,
+  back,
+  showLogout = false,
+  extra,
+}: {
+  title?: string;
+  titleKey?: string;
+  back?: string;
+  showLogout?: boolean;
+  extra?: React.ReactNode;
+}) {
   const { lang, setLang, t } = useLang();
   return (
     <header className="sticky top-0 z-10 flex h-14 items-center gap-2 bg-brand px-3 text-white shadow">
@@ -16,7 +29,8 @@ export function TopBar({ title, back, showLogout = false }: { title?: string; ba
       ) : (
         <img src="/icons/icon-192.png" alt="" className="size-8 rounded-lg ring-1 ring-white/40" />
       )}
-      <div className="min-w-0 flex-1 truncate text-lg font-semibold">{title ?? t("appName")}</div>
+      <div className="min-w-0 flex-1 truncate text-lg font-semibold">{title ?? t(titleKey ?? "appName")}</div>
+      {extra}
       <button
         type="button"
         onClick={() => setLang(lang === "zh" ? "en" : "zh")}
@@ -28,7 +42,8 @@ export function TopBar({ title, back, showLogout = false }: { title?: string; ba
         <form
           action={logout}
           onSubmit={(e) => {
-            if (!confirm(t("confirmLogout"))) e.preventDefault();
+            const n = readWork().outbox.length;
+            if (!confirm(n ? t("logoutPending", n) : t("confirmLogout"))) e.preventDefault();
             else writeDriverData(null);
           }}
         >

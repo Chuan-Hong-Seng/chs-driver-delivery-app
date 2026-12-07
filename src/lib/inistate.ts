@@ -107,8 +107,8 @@ async function viewEntry(moduleId: string, entryId: string): Promise<Row> {
 const stampOf = (s: Summary) => str(s.audit?.updatedDate) || str(s.date);
 
 async function savedEntries(moduleId: string, ids: string[]) {
-  const { rows: saved } = await getPool().query<{ entry_id: string; updated_at: string; data: Row }>(
-    "select entry_id, updated_at, data from inistate_entries where module_id = $1 and entry_id = any($2)",
+  const { rows: saved } = await getPool().query<{ entry_id: string; updated_at: string; data: Row; document_id: string | null }>(
+    "select entry_id, updated_at, data, document_id from inistate_entries where module_id = $1 and entry_id = any($2)",
     [moduleId, ids],
   );
   return new Map(saved.map((r) => [r.entry_id, r]));
@@ -117,9 +117,10 @@ async function savedEntries(moduleId: string, ids: string[]) {
 async function download(moduleId: string, s: Summary): Promise<Row> {
   const data = await viewEntry(moduleId, String(s.id));
   await getPool().query(
-    `insert into inistate_entries (module_id, entry_id, updated_at, data) values ($1, $2, $3, $4)
-     on conflict (module_id, entry_id) do update set updated_at = excluded.updated_at, data = excluded.data, fetched_at = now()`,
-    [moduleId, String(s.id), stampOf(s), JSON.stringify(data)],
+    `insert into inistate_entries (module_id, entry_id, updated_at, data, document_id) values ($1, $2, $3, $4, $5)
+     on conflict (module_id, entry_id) do update
+       set updated_at = excluded.updated_at, data = excluded.data, document_id = excluded.document_id, fetched_at = now()`,
+    [moduleId, String(s.id), stampOf(s), JSON.stringify(data), str(s.documentId)],
   );
   return data;
 }
@@ -128,6 +129,16 @@ async function download(moduleId: string, s: Summary): Promise<Row> {
 async function loadEntries(moduleId: string, list: Summary[]): Promise<Row[]> {
   if (list.length === 0) return [];
   const byId = await savedEntries(moduleId, list.map((s) => String(s.id)));
+  // Copies saved before document_id existed: fill it in from the list.
+  const missing = list.filter((s) => byId.has(String(s.id)) && !byId.get(String(s.id))?.document_id);
+  if (missing.length) {
+    await getPool().query(
+      `update inistate_entries e set document_id = v.doc
+         from unnest($2::text[], $3::text[]) as v(id, doc)
+        where e.module_id = $1 and e.entry_id = v.id`,
+      [moduleId, missing.map((s) => String(s.id)), missing.map((s) => str(s.documentId))],
+    );
+  }
   const out: Row[] = [];
   for (const s of list) {
     const hit = byId.get(String(s.id));
@@ -236,6 +247,23 @@ export async function fetchInvoices(shipVia: string, days: string[]): Promise<In
   const full = posted.map((s, i) => mapInvoice(s, data[i]));
   // Check again here in case a filter is ignored.
   return full.filter((i) => i.shipVia === shipVia && days.includes(i.date));
+}
+
+/** Posted invoices of all drivers (Ship Via "D …") on the given days. */
+export async function fetchAllDriverInvoices(days: string[]): Promise<Invoice[]> {
+  const found = await listAll(INVOICES, [{ field: "Ship Via", operator: "startsWith", payload: "D " }, dateRange(days)]);
+  const posted = found.filter((s) => !s.state?.name || s.state.name === "Posted");
+  const data = await loadEntries(INVOICES.moduleId, posted);
+  return posted.map((s, i) => mapInvoice(s, data[i])).filter((i) => days.includes(i.date));
+}
+
+/** An invoice from the Neon copy by its number (no Inistate call), or null if it was never loaded. */
+export async function findCachedInvoice(no: string): Promise<Invoice | null> {
+  const { rows } = await getPool().query<{ data: Row }>(
+    "select data from inistate_entries where module_id = $1 and document_id = $2 order by fetched_at desc limit 1",
+    [INVOICES.moduleId, no],
+  );
+  return rows[0] ? mapInvoice({ id: "", documentId: no }, rows[0].data) : null;
 }
 
 /** Unapplied credit notes of the given customers. */

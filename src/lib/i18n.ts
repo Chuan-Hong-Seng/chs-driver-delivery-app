@@ -105,6 +105,19 @@ const D = {
   stageNote: ['第一阶段：可以看发票。退货、收款、签名、日结会在下一阶段加回来。', 'Stage 1: view invoices. Returns, payments, signatures and end of day come back in the next stage.'],
   adminStageNote: ['管理员第一阶段：管理登录和密码。司机动作记录、日结报告、退货清单会在下一阶段加回来。', 'Admin stage 1: manage logins and passwords. Activity, end-of-day reports and the returns list come back in the next stage.'],
   qtyShort: ['数量', 'Qty'], price: ['单价', 'Price'], subtotal: ['小计', 'Subtotal'],
+  // Stage 2: deliveries, closing, admin
+  syncRefused: ['有些资料服务器不接受（可能当天已日结），请联络管理员', 'Some changes were refused by the server (the day may be closed). Please contact admin.'],
+  source_unavailable: ['发票系统暂时连不上，请稍后再刷新', 'The invoice system is not reachable – try Refresh later'],
+  eodWaitingSync: ['日结已存在手机，等网络上传', 'Closing saved on the phone – waiting to upload'],
+  downloadPdf: ['下载 PDF', 'Download PDF'],
+  amendedByAdmin: ['管理员已修改', 'Amended by admin'],
+  noInvoicesFor: ['这天没有发票的司机', 'Drivers with no invoices this day'],
+  amendDelivery: ['修改送货记录', 'Amend delivery'], amendClosing: ['修改日结', 'Amend closing'],
+  amendHistory: ['修改记录', 'Amendment history'], noAmendments: ['没有修改过', 'No amendments'],
+  amendPending: ['未完成的单（可代司机填写）', 'Not completed (admin can fill in)'],
+  amendNote: ['修改原因（必须）', 'Reason for the change (required)'], needAmendNote: ['请写修改原因', 'Enter the reason for the change'],
+  saveAmend: ['保存修改', 'Save changes'], deliveryDone: ['已完成送货', 'Delivery completed'],
+  notClosedYet: ['司机还没日结', 'The driver has not closed this day yet'],
 } as const;
 
 export type Lang = "zh" | "en";

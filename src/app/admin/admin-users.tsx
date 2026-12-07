@@ -73,7 +73,6 @@ export function AdminUsers({ users, me }: { users: AdminUserRow[]; me: string })
       </div>
 
       <p className="hint px-1">{t("autoDrivers")}</p>
-      <p className="hint px-1">{t("adminStageNote")}</p>
     </div>
   );
 }
